@@ -238,24 +238,28 @@ public sealed class Plugin : IDalamudPlugin
         {
         var now = DateTime.Now;
         var contentId = PlayerState.ContentId;
-        var configPath = CharacterFileLocator.GetFolderPath(contentId);
+        var folder = CharacterFileLocator.GetFolderName(contentId);
+        var configPath = Path.Combine(CharacterFileLocator.GetDefaultGameConfigRoot(), folder);
         var jobs = CaptureAllJobs();
+        var homeWorld = PlayerState.HomeWorld;
+        var currentWorld = PlayerState.CurrentWorld;
+        var currentJob = PlayerState.ClassJob;
         var record = new CharacterRecord
         {
             ContentId = contentId,
             CharacterName = PlayerState.CharacterName,
-            HomeWorld = PlayerState.HomeWorld.IsValid ? PlayerState.HomeWorld.Value.Name.ToString() : string.Empty,
-            HomeWorldId = PlayerState.HomeWorld.RowId,
-            CurrentWorld = PlayerState.CurrentWorld.IsValid ? PlayerState.CurrentWorld.Value.Name.ToString() : string.Empty,
-            CurrentWorldId = PlayerState.CurrentWorld.RowId,
-            ConfigFolderName = CharacterFileLocator.GetFolderName(contentId),
+            HomeWorld = homeWorld.IsValid ? homeWorld.Value.Name.ToString() : string.Empty,
+            HomeWorldId = homeWorld.RowId,
+            CurrentWorld = currentWorld.IsValid ? currentWorld.Value.Name.ToString() : string.Empty,
+            CurrentWorldId = currentWorld.RowId,
+            ConfigFolderName = folder,
             ConfigFolderPath = configPath,
             ConfigFolderExists = Directory.Exists(configPath),
             Race = PlayerState.Race.IsValid ? PlayerState.Race.Value.Masculine.ToString() : string.Empty,
             Tribe = PlayerState.Tribe.IsValid ? PlayerState.Tribe.Value.Masculine.ToString() : string.Empty,
             Sex = PlayerState.Sex.ToString(),
-            ClassJob = PlayerState.ClassJob.IsValid ? PlayerState.ClassJob.Value.Name.ToString() : string.Empty,
-            CurrentClassJobId = PlayerState.ClassJob.RowId,
+            ClassJob = currentJob.IsValid ? currentJob.Value.Name.ToString() : string.Empty,
+            CurrentClassJobId = currentJob.RowId,
             Level = PlayerState.Level,
             Jobs = jobs,
             GrandCompany = PlayerState.GrandCompany.IsValid ? PlayerState.GrandCompany.Value.Name.ToString() : string.Empty,
@@ -266,20 +270,19 @@ public sealed class Plugin : IDalamudPlugin
         };
 
         // Repository also checks completeness and rejects lost/regressed known job levels.
-        var saved = Repository.Upsert(record);
-        if (pendingPlayTime is { } time && time.ContentId == saved.ContentId)
+        var saved = Repository.Capture(record, Configuration.AutoLookupLodestoneId && !automaticLookups.Contains(contentId));
+        if (pendingPlayTime is { } time && time.ContentId == contentId)
         {
             Repository.SetPlayTime(time.ContentId, time.Minutes);
             pendingPlayTime = null;
         }
-        CaptureMainScenario(saved.ContentId);
+        CaptureMainScenario(contentId);
         pendingLoginCapture = false;
         captureRetry.Reset();
         CaptureError = null;
         Log.Information("Updated character snapshot.");
 
-        if (Configuration.AutoLookupLodestoneId && string.IsNullOrWhiteSpace(saved.LodestoneId) &&
-            automaticLookups.Add(saved.ContentId))
+        if (saved is not null && automaticLookups.Add(contentId))
             _ = LookupLodestoneIdAsync(saved);
         }
         catch (Exception ex)
@@ -417,13 +420,15 @@ public sealed class Plugin : IDalamudPlugin
         var jobs = new List<JobLevelRecord>();
         foreach (var classJob in DataManager.GetExcelSheet<ClassJob>())
         {
-            if (classJob.RowId == 0 || string.IsNullOrWhiteSpace(classJob.Name.ToString()))
+            if (classJob.RowId == 0) continue;
+            var name = classJob.Name.ToString();
+            if (string.IsNullOrWhiteSpace(name))
                 continue;
 
             jobs.Add(new JobLevelRecord
             {
                 RowId = classJob.RowId,
-                Name = classJob.Name.ToString(),
+                Name = name,
                 Abbreviation = classJob.Abbreviation.ToString(),
                 Level = PlayerState.GetClassJobLevel(classJob),
             });

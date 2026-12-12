@@ -8,6 +8,10 @@ public sealed class CharacterRepository
     private readonly Action markDirty;
     private readonly Configuration configuration;
     public long Revision { get; private set; }
+    internal long CharacterRevision { get; private set; }
+    // Read-only UI snapshots, at most one per archived character. Never expose these
+    // through Snapshot() or return a mutable configuration record to the UI.
+    private readonly Dictionary<ulong, CharacterRecord> displayRows = [];
 
     public CharacterRepository(Action markDirty, Configuration configuration)
     {
@@ -26,18 +30,48 @@ public sealed class CharacterRepository
         }
     }
 
-    public CharacterRecord Upsert(CharacterRecord captured)
+    internal CharacterRecord[] DisplaySnapshot()
     {
         lock (syncRoot)
         {
-            var existing = configuration.Characters.FirstOrDefault(record => record.ContentId == captured.ContentId);
-            if (!IsComplete(captured) || (existing is not null && existing.Jobs.Any(old =>
-                    old.Level > 0 && !captured.Jobs.Any(job => job.RowId == old.RowId && job.Level >= old.Level))))
+            var rows = new CharacterRecord[configuration.Characters.Count];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var source = configuration.Characters[i];
+                if (!displayRows.TryGetValue(source.ContentId, out var row))
+                {
+                    row = Clone(source);
+                    row.Jobs.Sort(static (a, b) => a.RowId.CompareTo(b.RowId));
+                    displayRows[source.ContentId] = row;
+                }
+                rows[i] = row;
+            }
+            return rows.OrderByDescending(r => r.LastSeenAt).ToArray();
+        }
+    }
+
+    internal MappingRow[] MappingSnapshot()
+    {
+        lock (syncRoot)
+            return configuration.Characters.Select(static c => new MappingRow(c)).ToArray();
+    }
+
+    public CharacterRecord Upsert(CharacterRecord captured) => Store(captured, true)!;
+
+    internal CharacterRecord? Capture(CharacterRecord captured, bool lookup)
+        => Store(captured, false, lookup);
+
+    private CharacterRecord? Store(CharacterRecord captured, bool returnCopy, bool lookup = false)
+    {
+        lock (syncRoot)
+        {
+            var existing = Find(captured.ContentId);
+            if (!IsComplete(captured) || (existing is not null && HasRegression(existing.Jobs, captured.Jobs)))
                 throw new InvalidDataException("Character/job data is incomplete; the previous record was preserved.");
             if (existing is null)
             {
-                configuration.Characters.Add(captured);
-                existing = captured;
+                existing = Clone(captured);
+                configuration.Characters.Add(existing);
             }
             else
             {
@@ -59,7 +93,7 @@ public sealed class CharacterRepository
                     captured.CurrentWorld = existing.CurrentWorld;
                     captured.CurrentWorldId = existing.CurrentWorldId;
                 }
-                Copy(captured, existing);
+                Copy(captured, existing, reuseJobs: SameJobs(existing.Jobs, captured.Jobs));
                 existing.LodestoneId = lodestoneId;
                 existing.ProfileImageUrl = profileImageUrl;
                 existing.ProfileImagePath = profileImagePath;
@@ -70,16 +104,48 @@ public sealed class CharacterRepository
                 existing.MainScenario = mainScenario;
             }
 
-            SaveUnsafe();
-            return Clone(existing);
+            SaveUnsafe(existing.ContentId);
+            return returnCopy || (lookup && string.IsNullOrWhiteSpace(existing.LodestoneId)) ? Clone(existing) : null;
         }
+    }
+
+    private CharacterRecord? Find(ulong id)
+    {
+        foreach (var row in configuration.Characters)
+            if (row.ContentId == id) return row;
+        return null;
+    }
+
+    private static bool HasRegression(List<JobLevelRecord> old, List<JobLevelRecord> next)
+    {
+        for (var i = 0; i < old.Count; i++)
+        {
+            var prior = old[i];
+            if (prior.Level <= 0) continue;
+            if (i < next.Count && prior.RowId == next[i].RowId && next[i].Level >= prior.Level) continue;
+            // Legacy records need not have the same row order as the current sheet.
+            bool found = false;
+            foreach (var job in next)
+                if (job.RowId == prior.RowId && job.Level >= prior.Level) { found = true; break; }
+            if (!found) return true;
+        }
+        return false;
+    }
+
+    private static bool SameJobs(List<JobLevelRecord> old, List<JobLevelRecord> next)
+    {
+        if (old.Count != next.Count) return false;
+        for (int i = 0; i < old.Count; i++)
+            if (old[i].RowId != next[i].RowId || old[i].Level != next[i].Level ||
+                old[i].Name != next[i].Name || old[i].Abbreviation != next[i].Abbreviation) return false;
+        return true;
     }
 
     public bool SetPlayTime(ulong contentId, uint totalMinutes)
     {
         lock (syncRoot)
         {
-            var record = configuration.Characters.FirstOrDefault(item => item.ContentId == contentId);
+            var record = Find(contentId);
             if (record is null)
                 return false;
 
@@ -87,7 +153,7 @@ public sealed class CharacterRepository
 
             record.PlayTimeMinutes = totalMinutes;
             record.PlayTimeUpdatedAt = DateTime.Now;
-            SaveUnsafe();
+            SaveUnsafe(contentId);
             return true;
         }
     }
@@ -96,7 +162,7 @@ public sealed class CharacterRepository
     {
         lock (syncRoot)
         {
-            var record = configuration.Characters.FirstOrDefault(item => item.ContentId == contentId);
+            var record = Find(contentId);
             if (record is null)
                 return;
 
@@ -105,7 +171,7 @@ public sealed class CharacterRepository
             record.LodestoneId = next;
             record.ProfileImageUrl = record.ProfileImagePath = null;
             record.ProfileImageIsFace = false;
-            SaveUnsafe();
+            SaveUnsafe(contentId);
         }
     }
 
@@ -117,9 +183,13 @@ public sealed class CharacterRepository
     {
         lock (syncRoot)
         {
-            var record = configuration.Characters.FirstOrDefault(item => item.ContentId == contentId);
+            var record = Find(contentId);
             if (record is null || (compare && record.LodestoneId != expectedId))
                 return false;
+
+            if (record.LodestoneId == lodestoneId && (string.IsNullOrWhiteSpace(imagePath) ||
+                (record.ProfileImageIsFace && record.ProfileImagePath == imagePath && record.ProfileImageUrl == imageUrl)))
+                return true;
 
             if (record.LodestoneId != lodestoneId)
             {
@@ -133,7 +203,7 @@ public sealed class CharacterRepository
                 record.ProfileImagePath = imagePath;
                 record.ProfileImageIsFace = true;
             }
-            SaveUnsafe();
+            SaveUnsafe(contentId);
             return true;
         }
     }
@@ -142,10 +212,10 @@ public sealed class CharacterRepository
     {
         lock (syncRoot)
         {
-            var record = configuration.Characters.FirstOrDefault(r => r.ContentId == contentId);
+            var record = Find(contentId);
             if (record is null || MainScenarioResolver.SameObservation(record.MainScenario, progress)) return;
             record.MainScenario = progress;
-            SaveUnsafe();
+            SaveUnsafe(contentId);
         }
     }
 
@@ -156,13 +226,27 @@ public sealed class CharacterRepository
     }
 
     // Callers apply settings immediately. The shared checkpoint owns disk persistence.
-    private void SaveUnsafe() { Revision++; markDirty(); }
+    private void SaveUnsafe(ulong? changedCharacter = null)
+    {
+        if (changedCharacter is { } id)
+        {
+            displayRows.Remove(id);
+            CharacterRevision++;
+        }
+        Revision++;
+        markDirty();
+    }
 
-    public static bool IsComplete(CharacterRecord record) => record.ContentId != 0 &&
-        !string.IsNullOrWhiteSpace(record.CharacterName) && !string.IsNullOrWhiteSpace(record.HomeWorld) &&
-        record.HomeWorldId != 0 && record.CurrentClassJobId != 0 && record.Level > 0 &&
-        !string.IsNullOrWhiteSpace(record.ClassJob) &&
-        record.Jobs.Any(job => job.RowId == record.CurrentClassJobId && job.Level >= record.Level);
+    public static bool IsComplete(CharacterRecord record)
+    {
+        if (record.ContentId == 0 || string.IsNullOrWhiteSpace(record.CharacterName) ||
+            string.IsNullOrWhiteSpace(record.HomeWorld) || record.HomeWorldId == 0 ||
+            record.CurrentClassJobId == 0 || record.Level <= 0 || string.IsNullOrWhiteSpace(record.ClassJob))
+            return false;
+        foreach (var job in record.Jobs)
+            if (job.RowId == record.CurrentClassJobId && job.Level >= record.Level) return true;
+        return false;
+    }
 
     private static CharacterRecord Clone(CharacterRecord source)
     {
@@ -171,7 +255,7 @@ public sealed class CharacterRepository
         return clone;
     }
 
-    private static void Copy(CharacterRecord source, CharacterRecord destination)
+    private static void Copy(CharacterRecord source, CharacterRecord destination, bool reuseJobs = false)
     {
         destination.ContentId = source.ContentId;
         destination.CharacterName = source.CharacterName;
@@ -192,7 +276,7 @@ public sealed class CharacterRepository
         destination.ClassJob = source.ClassJob;
         destination.CurrentClassJobId = source.CurrentClassJobId;
         destination.Level = source.Level;
-        destination.Jobs = source.Jobs.Select(job => new JobLevelRecord
+        if (!reuseJobs) destination.Jobs = source.Jobs.Select(job => new JobLevelRecord
         {
             RowId = job.RowId,
             Name = job.Name,

@@ -40,5 +40,7 @@ internal static class MainScenarioResolver
     }
 
     public static bool SameObservation(MainScenarioProgress? left, MainScenarioProgress right) =>
-        left is not null && left with { ObservedAt = right.ObservedAt } == right;
+        left is not null && left.QuestId == right.QuestId && left.QuestName == right.QuestName &&
+        left.Chapter == right.Chapter && left.Status == right.Status && left.Sequence == right.Sequence &&
+        left.ExpansionProgress == right.ExpansionProgress;
 }

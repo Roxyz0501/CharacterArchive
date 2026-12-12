@@ -25,6 +25,7 @@ public sealed class MainWindow : Window
         new("Register the target in AutoRetainer first.", "切替先のキャラクターはAutoRetainer側にも登録が必要です。", "Ziel vorher in AutoRetainer registrieren.", "Enregistrez la cible dans AutoRetainer.", "대상을 AutoRetainer에 먼저 등록하세요.", "请先在 AutoRetainer 注册目标角色。", "請先在 AutoRetainer 登錄目標角色。"),
         "https://github.com/PunishXIV/AutoRetainer"));
     private string InfoLanguage => ToLanguageCode(plugin.Configuration.DisplayLanguage ?? DisplayLanguage.English);
+    private readonly OverviewTextCache overviewText;
     private ulong sortedPin;
     private long sortedRevision = -1;
     private int sortedColumn = -1;
@@ -38,6 +39,7 @@ public sealed class MainWindow : Window
         : base("Character Archive##CharacterArchiveMain")
     {
         this.plugin = plugin;
+        overviewText = new OverviewTextCache(plugin.Localizer);
         SizeConstraints = new WindowSizeConstraints
         {
             MinimumSize = new Vector2(720, 430),
@@ -50,10 +52,10 @@ public sealed class MainWindow : Window
     private void DrawContents()
     {
         fileDialogManager.Draw();
-        if (snapshotRevision != plugin.Repository.Revision)
+        if (snapshotRevision != plugin.Repository.CharacterRevision)
         {
-            snapshot = plugin.Repository.Snapshot();
-            snapshotRevision = plugin.Repository.Revision;
+            snapshot = plugin.Repository.DisplaySnapshot();
+            snapshotRevision = plugin.Repository.CharacterRevision;
         }
         var records = snapshot;
         DrawHeader(records.Count);
@@ -200,10 +202,11 @@ public sealed class MainWindow : Window
         {
             if (plugin.Configuration.HiddenCharacterIds.Contains(record.ContentId)) continue;
             if (hide && record.MainScenario?.Status == MainScenarioStatus.UpToDate) continue;
+            var text = overviewText.Get(record, plugin.Configuration.PlayTimeDisplayMode);
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             ImGui.BeginDisabled(currentId == 0 || currentId == record.ContentId || Environment.TickCount64 < nextRelogClick);
-            if (ImGui.SmallButton($"{T("Switch", "切替")}##relog{record.ContentId}"))
+            if (ImGui.SmallButton(text.Switch))
             {
                 nextRelogClick = Environment.TickCount64 + 5000;
                 var target = $"{record.CharacterName}@{record.HomeWorld}";
@@ -221,15 +224,15 @@ public sealed class MainWindow : Window
             Cell(record.LodestoneId ?? string.Empty);
             Cell(record.CurrentWorld);
             Cell(record.ClassJob);
-            Cell(record.Level.ToString());
-            Cell(PlayTimeFormatter.Format(record.PlayTimeMinutes, plugin.Configuration.PlayTimeDisplayMode, plugin.Localizer.Current));
+            Cell(text.Level);
+            Cell(text.PlayTime);
             DrawAlternatePlaytime(record.PlayTimeMinutes);
-            Cell(MainScenarioSummary(record.MainScenario));
-            Cell(record.MainScenario?.ExpansionProgress?.Name ?? T("Not acquired", "未取得"));
-            ProgressCell(FormatCompletion(record.MainScenario?.ExpansionProgress?.AllCampaigns), record.MainScenario?.ExpansionProgress?.AllCampaigns);
-            ProgressCell(FormatCompletion(record.MainScenario?.ExpansionProgress?.Overall), record.MainScenario?.ExpansionProgress?.Overall);
-            ProgressCell(FormatPatch(record.MainScenario?.ExpansionProgress), record.MainScenario?.ExpansionProgress?.PatchProgress);
-            Cell(record.LastSeenAt.ToString("yyyy/MM/dd HH:mm:ss"));
+            Cell(text.Scenario);
+            Cell(text.Expansion);
+            ProgressCell(text.Total, record.MainScenario?.ExpansionProgress?.AllCampaigns);
+            ProgressCell(text.Overall, record.MainScenario?.ExpansionProgress?.Overall);
+            ProgressCell(text.Patch, record.MainScenario?.ExpansionProgress?.PatchProgress);
+            Cell(text.LastSeen);
         }
 
         ImGui.EndTable();
@@ -291,11 +294,11 @@ public sealed class MainWindow : Window
                     Detail(T("Current Job / Level", "カレントジョブ / レベル"), $"{record.ClassJob} / {record.Level}");
                     Detail(T("Playtime", "プレイ時間"), PlayTimeFormatter.Format(record.PlayTimeMinutes, plugin.Configuration.PlayTimeDisplayMode, plugin.Localizer.Current));
                     DrawAlternatePlaytime(record.PlayTimeMinutes);
-                    Detail(T("Main Scenario", "メインクエスト"), MainScenarioSummary(record.MainScenario));
+                    Detail(T("Main Scenario", "メインクエスト"), overviewText.Summary(record.MainScenario));
                     Detail(T("Expansion", "拡張"), record.MainScenario?.ExpansionProgress?.Name ?? T("Not acquired", "未取得"));
-                    ProgressDetail(T("MSQ total", "メイン全体"), FormatCompletion(record.MainScenario?.ExpansionProgress?.AllCampaigns, true), record.MainScenario?.ExpansionProgress?.AllCampaigns);
-                    ProgressDetail(T("Expansion total", "拡張全体"), FormatCompletion(record.MainScenario?.ExpansionProgress?.Overall, true), record.MainScenario?.ExpansionProgress?.Overall);
-                    ProgressDetail(T("Current patch", "進行パッチ"), FormatPatch(record.MainScenario?.ExpansionProgress, true), record.MainScenario?.ExpansionProgress?.PatchProgress);
+                    ProgressDetail(T("MSQ total", "メイン全体"), overviewText.Completion(record.MainScenario?.ExpansionProgress?.AllCampaigns, true), record.MainScenario?.ExpansionProgress?.AllCampaigns);
+                    ProgressDetail(T("Expansion total", "拡張全体"), overviewText.Completion(record.MainScenario?.ExpansionProgress?.Overall, true), record.MainScenario?.ExpansionProgress?.Overall);
+                    ProgressDetail(T("Current patch", "進行パッチ"), overviewText.Patch(record.MainScenario?.ExpansionProgress, true), record.MainScenario?.ExpansionProgress?.PatchProgress);
                     Detail(T("Grand Company", "グランドカンパニー"), EmptyAsDash(record.GrandCompany));
                     Detail(T("Guardian Deity", "守護神"), EmptyAsDash(record.GuardianDeity));
                     Detail(T("Starting City", "開始都市"), EmptyAsDash(record.StartTown));
@@ -383,7 +386,7 @@ public sealed class MainWindow : Window
                 T("CSV file{.csv}", "CSVファイル{.csv}"),
                 defaultName,
                 ".csv",
-                (success, path) => ExportCsv(plugin.Repository.Snapshot(), success, path),
+                ExportCsv,
                 plugin.Configuration.CsvExportDirectory,
                 true);
         }
@@ -606,32 +609,19 @@ public sealed class MainWindow : Window
             ImGui.Image(texture.Handle, new Vector2(42, 42) * ImGuiHelpers.GlobalScale);
     }
 
-    private string MainScenarioSummary(MainScenarioProgress? progress) => progress is null
-        ? T("Not acquired", "未取得")
-        : $"{MainScenarioState(progress.Status)}: {progress.QuestName}";
-
-    private string MainScenarioState(MainScenarioStatus status) => status switch
-    {
-        MainScenarioStatus.InProgress => T("In progress", "受注中"),
-        MainScenarioStatus.Available => T("Not accepted", "未受注"),
-        MainScenarioStatus.LastCompleted => T("Last completed", "直前にクリア"),
-        MainScenarioStatus.UpToDate => T("Latest available story completed", "現在の最終クエストまで完了"),
-        _ => T("Not acquired", "未取得"),
-    };
-
     private void DrawMainScenario(CharacterRecord record)
     {
         if (record.MainScenario is not { } progress)
             ImGui.TextWrapped(T("Not acquired", "未取得"));
         else if (ImGui.BeginTable($"MainScenario{record.ContentId}", 2, ImGuiTableFlags.BordersInnerH))
         {
-            Detail(T("Status", "状態"), MainScenarioState(progress.Status));
+            Detail(T("Status", "状態"), overviewText.State(progress.Status));
             Detail(T("Quest", "クエスト"), progress.QuestName);
             Detail(T("Chapter", "章"), progress.Chapter);
             Detail(T("Expansion", "拡張"), progress.ExpansionProgress?.Name ?? T("Not acquired", "未取得"));
-            ProgressDetail(T("MSQ total", "メイン全体"), FormatCompletion(progress.ExpansionProgress?.AllCampaigns, true), progress.ExpansionProgress?.AllCampaigns);
-            ProgressDetail(T("Expansion total", "拡張全体"), FormatCompletion(progress.ExpansionProgress?.Overall, true), progress.ExpansionProgress?.Overall);
-            ProgressDetail(T("Current patch", "進行パッチ"), FormatPatch(progress.ExpansionProgress, true), progress.ExpansionProgress?.PatchProgress);
+            ProgressDetail(T("MSQ total", "メイン全体"), overviewText.Completion(progress.ExpansionProgress?.AllCampaigns, true), progress.ExpansionProgress?.AllCampaigns);
+            ProgressDetail(T("Expansion total", "拡張全体"), overviewText.Completion(progress.ExpansionProgress?.Overall, true), progress.ExpansionProgress?.Overall);
+            ProgressDetail(T("Current patch", "進行パッチ"), overviewText.Patch(progress.ExpansionProgress, true), progress.ExpansionProgress?.PatchProgress);
             Detail(T("Quest ID", "クエストID"), progress.QuestId.ToString());
             Detail(T("Quest sequence", "クエスト内部進行値"), progress.Sequence?.ToString() ?? "—");
             Detail(T("Last Detected", "最終検出"), progress.ObservedAt.ToString("yyyy/MM/dd HH:mm:ss"));
@@ -641,16 +631,6 @@ public sealed class MainWindow : Window
             "ログイン中は受信済みのゲーム情報を10秒ごとに読み取ります。未ログインのキャラクターは最後の記録を表示します。内部進行値は進捗率ではありません。"));
         ImGui.TextWrapped(T("Patch progress counts required quests within the displayed patch.",
             "進行パッチの割合は、表示されたパッチ内の必要クエストを対象にします。"));
-    }
-
-    private string FormatPatch(MainScenarioExpansion? scope, bool counts = false) =>
-        scope?.Patch is { } patch ? $"{patch} · {FormatCompletion(scope.PatchProgress, counts)}" : T("Not acquired", "未取得");
-
-    private string FormatCompletion(QuestCompletion? progress, bool includeCounts = false)
-    {
-        if (progress is null) return T("Not acquired", "未取得");
-        var percent = progress.Percent.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-        return includeCounts && !progress.MilestoneOnly ? $"{percent}% ({progress.Completed}/{progress.Total})" : $"{percent}%";
     }
 
     private void DrawJobs(CharacterRecord record)
@@ -672,7 +652,7 @@ public sealed class MainWindow : Window
         ImGui.TableSetupColumn(T("Abbreviation", "略称"), ImGuiTableColumnFlags.WidthFixed, 90 * ImGuiHelpers.GlobalScale);
         ImGui.TableSetupColumn(T("Level", "レベル"), ImGuiTableColumnFlags.WidthFixed, 75 * ImGuiHelpers.GlobalScale);
         ImGui.TableHeadersRow();
-        foreach (var job in record.Jobs.OrderBy(job => job.RowId))
+        foreach (var job in record.Jobs)
         {
             ImGui.TableNextRow();
             Cell(job.RowId == record.CurrentClassJobId
@@ -684,16 +664,16 @@ public sealed class MainWindow : Window
         ImGui.EndTable();
     }
 
-    private void ExportCsv(IReadOnlyList<CharacterRecord> records, bool success, string path)
+    private void ExportCsv(bool success, string path)
     {
         if (!success)
             return;
 
         try
         {
-            CsvExporter.ExportToPath(records, path, plugin.Localizer.Current);
+            CsvExporter.ExportMapping(plugin.Repository, path);
             var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrWhiteSpace(directory))
+            if (!string.IsNullOrWhiteSpace(directory) && plugin.Configuration.CsvExportDirectory != directory)
             {
                 plugin.Configuration.CsvExportDirectory = directory;
                 plugin.Repository.SaveSettings();

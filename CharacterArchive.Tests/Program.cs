@@ -3,9 +3,12 @@ using CharacterArchive;
 using CharacterArchive.Models;
 using CharacterArchive.Services;
 
+if (args.Contains("--probe")) { ArchiveProbe.Run(); return 0; }
+
 var failures = new List<string>();
 OptionalResourceTests.Run(failures);
 CompletionTests.Run(failures);
+ArchiveRegressionTests.Run(failures);
 
 var projectRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
 var mainWindowSource = File.ReadAllText(Path.Combine(projectRoot, "CharacterArchive", "Windows", "MainWindow.cs"));
@@ -39,10 +42,11 @@ foreach (var savedLanguage in Enum.GetValues<DisplayLanguage>())
 AssertEqual(1, (int)DisplayLanguage.English, "旧English enum番号維持");
 AssertEqual(2, (int)DisplayLanguage.Japanese, "旧日本語enum番号維持");
 AssertEqual(0, LocalizationCatalog.Validate().Count, "7言語リソースの空値・書式引数整合");
-foreach (var source in new[] { mainWindowSource, File.ReadAllText(Path.Combine(projectRoot, "CharacterArchive", "Plugin.cs")) })
+foreach (var source in new[] { mainWindowSource, File.ReadAllText(Path.Combine(projectRoot, "CharacterArchive", "Plugin.cs")),
+    File.ReadAllText(Path.Combine(projectRoot, "CharacterArchive", "Services", "OverviewTextCache.cs")) })
 {
     foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(source,
-        "(?:\\bT|\\bF|Localizer\\.(?:Text|Format))\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\""))
+        "(?:\\bT|\\bF|[Ll]ocalizer\\.(?:Text|Format))\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\""))
     {
         var key = System.Text.Json.JsonSerializer.Deserialize<string>("\"" + match.Groups[1].Value + "\"")!;
         foreach (var language in Enum.GetValues<ResolvedLanguage>())

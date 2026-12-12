@@ -42,10 +42,24 @@ foreach (var language in new[] { Language.Japanese, Language.English, Language.G
         var calculator = new MainScenarioCompletionCalculator(quests);
         var observation = new MainScenarioProgress(overallEnd[0], "Fixture", "Fixture", MainScenarioStatus.Available, null, DateTime.UnixEpoch);
         var reads = 0;
-        bool Completed(uint id) { reads++; return id != overallEnd[0] && id != launchEnd[0]; }
+        var visited = new HashSet<uint>();
+        bool Completed(uint id)
+        {
+            reads++;
+            if (!visited.Add(id)) throw new Exception("Duplicate quest flag read.");
+            // For this fixture the global endpoint is already complete unless testing
+            // the final expansion. Only that one extra read is valid outside this expansion.
+            if (ends[0] != overallEnd[0] && id != ends[0] && quests[id].ExpansionId != expansion.Key)
+                throw new Exception("Unexpected out-of-expansion read.");
+            return id != overallEnd[0] && id != launchEnd[0];
+        }
         var value = calculator.Calculate(1, observation, new byte[] { 1 }, Completed)!;
         if (value.Overall is not { Total: > 0 } || value.BaseCampaign is not { Total: > 0 } ||
-            value.Overall.Total < value.BaseCampaign.Total || value.Overall.Percent >= 100 || value.BaseCampaign.Percent >= 100 || reads > all.Length)
+            value.Overall.Total < value.BaseCampaign.Total || value.Overall.Percent >= 100 || value.BaseCampaign.Percent >= 100 ||
+            !visited.Contains(ends[0]) || visited.Count(id => quests[id].ExpansionId == expansion.Key) > all.Length ||
+            (ends[0] == overallEnd[0]
+                ? value.AllCampaigns is not { Percent: < 100 } || value.AllCampaigns.Total <= value.Overall.Total || reads > quests.Count
+                : value.AllCampaigns?.Percent != 100 || reads > all.Length + 1))
             throw new Exception("Expansion/.0 counts or bounded read count invalid.");
         checks++;
         var before = reads;

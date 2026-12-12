@@ -1,5 +1,11 @@
 # Character Archive publication state
 
+## 2026-12-12 — Character Archive 1.9.0.1
+
+- [Release](https://github.com/Roxyz0501/CharacterArchive/releases/tag/v1.9.0.1) · [ZIP](https://github.com/Roxyz0501/CharacterArchive/releases/download/v1.9.0.1/CharacterArchive-1.9.0.1.zip) · 122,919 bytes, SHA-256 `48EFC1DC1BC5650D9C06AEFC0DC7B8EA0BDA73443889F7D930AF3D9D689F9F6C`.
+- Reuse unchanged jobs, display records and overview labels. Project only mapping fields for CSV. Existing save protocol and shared UI unchanged.
+- Locked restore and Release rebuild: no warnings or errors. Core checks including 24 new checks and 112 offline catalogue checks passed. [Measurements](PERFORMANCE_1.9.0.1.md). No live client verification.
+
 ## 2026-11-23 — Character Archive 1.9.0.0
 
 - Shared dependency Information tab; AutoRetainer optional for character switching. Local status checks and user-initiated installer/guide.
