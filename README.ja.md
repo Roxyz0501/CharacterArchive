@@ -28,7 +28,9 @@ Dalamud設定 → Experimental → Custom Plugin Repositoriesへ上記URLを追�
 
 ## 利用方法・コマンド
 
-キャラクターへログインすると情報が追加・更新されます。`/chararchive`でメインUIを開閉します。概要、ジョブ、キャラファイル紐づけ、設定、言語設定、支援を独立したタブで表示し、Lodestone検索、ptime再取得、CSV出力は対応する操作または明示設定時だけ実行します。
+ログインするとキャラクター情報が追加・更新されます。`/chararchive` でメイン画面を開閉できます。「設定」の右にある「コマンド」タブで使い方を確認できます。右端のコピー記号を押すと、コマンドを実行せずにクリップボードにコピーします。
+
+「キャラクター詳細」で「ジョブ」や「メインクエスト」を確認できます。「キャラファイル紐づけ」→「CSVを名前を付けて出力」で保存先を選べます。Lodestone検索とプレイ時間の再取得は、対応する操作または明示設定時だけ実行します。
 
 ## 言語設定タブ
 
@@ -109,7 +111,7 @@ FFXIV設定フォルダは読み取るだけです。Lodestone HTTPS通信は検
 
 ## トラブルシューティング
 
-- 旧版でハウス入室・エリア移動時に終了する場合は、1.9.0.1へ更新しFFXIVを再起動してください。保存済み情報は保持します。Dalamud 15.0.4.0以降が必要です。
+- 旧版でハウス入室・エリア移動時に終了する場合は、1.10.0.0へ更新しFFXIVを再起動してください。保存済み情報は保持します。Dalamud 15.0.4.0以降が必要です。
 - プレイ時間は標準のゲーム応答から取得します。通常のチャット本文や他人の発言は記録しません。
 
 
@@ -136,7 +138,7 @@ dotnet run --project .\CharacterArchive.Tests\CharacterArchive.Tests.csproj -c R
 powershell -ExecutionPolicy Bypass -File .\scripts\pack-release.ps1 -NoBuild
 ```
 
-Release成果物は`artifacts\CharacterArchive-1.9.0.1.zip`です。固有タブの後ろに、正本の末尾グループを「設定 → 情報 → 言語設定 → 支援」の固定順で配置します。[PUBLICATION_CHECKLIST.md](PUBLICATION_CHECKLIST.md)も参照してください。
+Release成果物は`artifacts\CharacterArchive-1.10.0.0.zip`です。固有タブの後ろに、正本の末尾グループを「設定 → コマンド → 情報 → 言語設定 → 支援」の固定順で配置します。[PUBLICATION_CHECKLIST.md](PUBLICATION_CHECKLIST.md)も参照してください。
 
 ## 第三者ライセンス
 

@@ -19,11 +19,27 @@ Assert(!mainWindowSource.Contains("ImGui.BeginTabItem(T(\"Settings\"", StringCom
 Assert(mainWindowSource.IndexOf("Character File Mapping", StringComparison.Ordinal) <
        mainWindowSource.IndexOf("StandardPluginTabs.DrawStandardTrailingTabs(", StringComparison.Ordinal), "固有タブの後に共通末尾タブを描画");
 var settingsTabIndex = standardTabsSource.IndexOf("settingsLabel}###{settingsStableId}", StringComparison.Ordinal);
+var commandsTabIndex = standardTabsSource.IndexOf("commandsLabel}###PluginCommandReference", StringComparison.Ordinal);
 var languageTabIndex = standardTabsSource.IndexOf("languageSettingsLabel}###LanguageSettings", StringComparison.Ordinal);
 var supportTabIndex = standardTabsSource.IndexOf("supportLabel}###Support", StringComparison.Ordinal);
 var infoTabIndex = standardTabsSource.IndexOf("infoLabel}###DependencyInfo", StringComparison.Ordinal);
-Assert(settingsTabIndex >= 0 && settingsTabIndex < infoTabIndex && infoTabIndex < languageTabIndex && languageTabIndex < supportTabIndex,
-    "共通末尾タブ順はSettings→Language settings→Support");
+Assert(settingsTabIndex >= 0 && settingsTabIndex < commandsTabIndex && commandsTabIndex < infoTabIndex &&
+       infoTabIndex < languageTabIndex && languageTabIndex < supportTabIndex,
+    "共通末尾タブ順はSettings→Commands→Information→Language settings→Support");
+Assert(mainWindowSource.Contains("commandsLabel: StandardPluginCommands.Title(LanguageCode)") &&
+       mainWindowSource.Contains("drawCommands: () => commandsTab.Draw(LanguageCode)") &&
+       mainWindowSource.Contains("drawInfo: () => dependencyInfo.Draw(Plugin.PluginInterface, LanguageCode)"),
+    "コマンドと情報は選択中の言語で描画");
+var registration = File.ReadAllText(Path.Combine(projectRoot, "CharacterArchive", "Plugin.cs"));
+var archiveCommands = File.ReadAllText(Path.Combine(projectRoot, "CharacterArchive", "Windows", "ArchiveCommands.cs"));
+Assert(CountOccurrences(registration, "CommandManager.AddHandler(") == 1 &&
+       registration.Contains("CommandManager.AddHandler(ArchiveCommands.Toggle, toggleCommand)") &&
+       registration.Contains("CommandManager.RemoveHandler(ArchiveCommands.Toggle)") &&
+       registration.Contains("new CommandInfo((_, _) => mainWindow.Toggle())") &&
+       archiveCommands.Contains("const string Toggle = \"/chararchive\"") &&
+       CountOccurrences(archiveCommands, "new PluginCommand(") == 1 &&
+       archiveCommands.Contains("new PluginCommand(Toggle, ToggleHelp)"),
+    "唯一の登録・解除・コマンド行は引数なしの /chararchive で画面を開閉");
 
 AssertEqual(DisplayLanguage.Japanese, LanguageResolver.Initialize(null, "Japanese", "en"), "ゲーム日本語優先");
 AssertEqual(DisplayLanguage.German, LanguageResolver.Initialize(null, "de-DE", "ja"), "ゲームGerman優先");

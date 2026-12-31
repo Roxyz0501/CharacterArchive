@@ -26,6 +26,7 @@ foreach ($requiredPath in @($projectPath, $assemblyPath, $generatedManifest, (Jo
 }
 
 $manifest = Get-Content -LiteralPath $generatedManifest -Raw -Encoding UTF8 | ConvertFrom-Json
+$listing = Get-Content -LiteralPath (Join-Path $projectRoot 'CharacterArchive\CharacterArchive.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $metadataPath = Join-Path $projectRoot 'distribution\CharacterArchive.metadata.json'
 $metadata = Get-Content -LiteralPath $metadataPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $internalName = [string]$manifest.InternalName
@@ -38,6 +39,17 @@ if ($manifest.Author -ne 'Roxyz0501' -or $metadata.Author -ne 'Roxyz0501' -or
     $metadata.ReleaseArtifact -ne "$internalName-$version.zip") {
     throw 'Manifest and shared-repository metadata are out of sync.'
 }
+
+function Assert-Listing($candidate) {
+    foreach ($field in 'Punchline', 'Description') {
+        if ([string]::IsNullOrWhiteSpace($listing.$field) -or
+            -not [string]::Equals($listing.$field, $candidate.$field, [StringComparison]::Ordinal)) {
+            throw "Plugin listing mismatch: $field"
+        }
+    }
+}
+Assert-Listing $manifest
+Assert-Listing $metadata
 
 $artifactsDirectory = Join-Path $projectRoot 'artifacts'
 New-Item -ItemType Directory -Path $artifactsDirectory -Force | Out-Null
@@ -75,6 +87,13 @@ try {
     if (($actualEntries -join '|') -ne ($expectedEntries -join '|')) {
         throw "Unexpected ZIP contents: $($actualEntries -join ', ')"
     }
+    $reader = [System.IO.StreamReader]::new($archive.GetEntry('CharacterArchive.json').Open(), [Text.Encoding]::UTF8)
+    try { $packaged = $reader.ReadToEnd() | ConvertFrom-Json }
+    finally { $reader.Dispose() }
+    if ($packaged.InternalName -cne $internalName -or $packaged.AssemblyVersion -cne $version) {
+        throw 'Unexpected plugin or version in ZIP.'
+    }
+    Assert-Listing $packaged
 }
 finally {
     $archive.Dispose()

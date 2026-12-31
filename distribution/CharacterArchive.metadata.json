@@ -2,15 +2,15 @@
   "Author": "Roxyz0501",
   "Name": "Character Archive",
   "InternalName": "CharacterArchive",
-  "AssemblyVersion": "1.9.0.1",
-  "Punchline": "Manage characters, jobs, playtime, Lodestone profiles, and configuration folders.",
-  "Description": "Stores logged-in character details, jobs, playtime, Lodestone IDs, and configuration-folder mappings locally, then presents them in a searchable UI and CSV export. Optional external lookup and login-time playtime acquisition require explicit settings.",
+  "AssemblyVersion": "1.10.0.0",
+  "Punchline": "キャラの進捗確認とCSV出力 / Track characters and export CSV",
+  "Description": "できること　キャラクターごとのジョブレベル、プレイ時間、メインクエストの進捗を確認し、キャラ名・サーバー名・ロドストID・設定フォルダ名をCSVに出力できます。\n主な操作　「キャラクター詳細」で「ジョブ」や「メインクエスト」を開きます。CSVは「キャラファイル紐づけ」→「CSVを名前を付けて出力」で保存します。\n主なコマンド　/chararchive でメイン画面を開閉します。\n\nFeatures — Check job levels, playtime and main scenario progress for each character. Export character names, worlds, Lodestone IDs and configuration folder names to CSV.\nHow to use — In Character Details, open Jobs or Main Scenario. To save a CSV, go to Character File Mapping and select Export CSV As...\nCommands — /chararchive opens or closes the main window.",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "RepoUrl": "https://github.com/Roxyz0501/CharacterArchive",
   "IconUrl": "https://raw.githubusercontent.com/Roxyz0501/CharacterArchive/main/CharacterArchive/images/icon.png",
-  "DownloadLinkInstall": "https://github.com/Roxyz0501/CharacterArchive/releases/download/v1.9.0.1/CharacterArchive-1.9.0.1.zip",
-  "DownloadLinkUpdate": "https://github.com/Roxyz0501/CharacterArchive/releases/download/v1.9.0.1/CharacterArchive-1.9.0.1.zip",
+  "DownloadLinkInstall": "https://github.com/Roxyz0501/CharacterArchive/releases/download/v1.10.0.0/CharacterArchive-1.10.0.0.zip",
+  "DownloadLinkUpdate": "https://github.com/Roxyz0501/CharacterArchive/releases/download/v1.10.0.0/CharacterArchive-1.10.0.0.zip",
   "Tags": [
     "character",
     "config",
@@ -19,7 +19,7 @@
     "playtime"
   ],
   "RequiredPlugins": [],
-  "ReleaseArtifact": "CharacterArchive-1.9.0.1.zip",
-  "Changelog": "Reduced work when refreshing characters, displaying the overview and exporting CSV files.",
+  "ReleaseArtifact": "CharacterArchive-1.10.0.0.zip",
+  "Changelog": "設定の右に「コマンド」タブを追加し、/chararchive をコピーできるようにしました。プラグイン一覧の説明を日英併記にしました。 / Copy /chararchive from the new Commands tab next to Settings. The plugin listing now includes Japanese and English instructions.",
   "MinimumDalamudVersion": "15.0.4.0"
 }

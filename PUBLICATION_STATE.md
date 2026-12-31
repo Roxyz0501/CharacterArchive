@@ -1,5 +1,11 @@
 # Character Archive publication state
 
+## 2027-01-01 — Character Archive 1.10.0.0
+
+- [Release](https://github.com/Roxyz0501/CharacterArchive/releases/tag/v1.10.0.0) · [ZIP](https://github.com/Roxyz0501/CharacterArchive/releases/download/v1.10.0.0/CharacterArchive-1.10.0.0.zip) · 127,029 bytes, SHA-256 `78B260C3A3523EC943F5F5A96CDB20CE84FC3A65EE4C50B027B487BD34966F91`.
+- Bilingual Dalamud listing and a Commands tab after Settings. The only registered command is `/chararchive`; the copy button never runs it. StandardPluginCommands, StandardPluginInfo and StandardPluginTabs match the canonical files byte for byte.
+- Locked Release rebuild: 0 warnings/errors. Core regression suite and 112 offline game catalogue checks passed. The isolated ImGui 1.88 test used the built DLL and seven language codes, checking stable tab order/selection, three columns, glyphs, translated help and exact copy callbacks. No live game interaction or OS clipboard writes. Source listing, metadata and ZIP manifest matched.
+
 ## 2026-12-12 — Character Archive 1.9.0.1
 
 - [Release](https://github.com/Roxyz0501/CharacterArchive/releases/tag/v1.9.0.1) · [ZIP](https://github.com/Roxyz0501/CharacterArchive/releases/download/v1.9.0.1/CharacterArchive-1.9.0.1.zip) · 122,919 bytes, SHA-256 `48EFC1DC1BC5650D9C06AEFC0DC7B8EA0BDA73443889F7D930AF3D9D689F9F6C`.

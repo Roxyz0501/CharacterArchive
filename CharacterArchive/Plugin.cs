@@ -14,7 +14,7 @@ namespace CharacterArchive;
 
 public sealed class Plugin : IDalamudPlugin
 {
-    private const string CommandName = "/chararchive";
+    private readonly CommandInfo toggleCommand;
     private readonly WindowSystem windowSystem = new("CharacterArchive");
     private readonly MainWindow mainWindow;
     private readonly LodestoneLookupService lodestoneLookup = new();
@@ -105,10 +105,9 @@ public sealed class Plugin : IDalamudPlugin
         mainWindow = new MainWindow(this);
         windowSystem.AddWindow(mainWindow);
 
-        CommandManager.AddHandler(CommandName, new CommandInfo((_, _) => mainWindow.Toggle())
-        {
-            HelpMessage = Localizer.Text("Open the Character Archive window.", "Character Archiveのメイン画面を開きます。"),
-        });
+        toggleCommand = new CommandInfo((_, _) => mainWindow.Toggle());
+        RefreshCommandHelp();
+        CommandManager.AddHandler(ArchiveCommands.Toggle, toggleCommand);
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.OpenMainUi += mainWindow.Toggle;
         PluginInterface.UiBuilder.OpenConfigUi += mainWindow.Toggle;
@@ -147,7 +146,7 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
         PluginInterface.UiBuilder.OpenMainUi -= mainWindow.Toggle;
         PluginInterface.UiBuilder.OpenConfigUi -= mainWindow.Toggle;
-        CommandManager.RemoveHandler(CommandName);
+        CommandManager.RemoveHandler(ArchiveCommands.Toggle);
         playTimeReceiver.Dispose();
         playTimeSubscription.Dispose();
         try
@@ -478,6 +477,8 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     internal void RetrySave() => storage.Retry();
+    internal void RefreshCommandHelp() => toggleCommand.HelpMessage = ArchiveCommands.ToggleHelp.Get(mainWindow.LanguageCode);
+
     internal void WithConfigurationLock(System.Action action) => storage.WithLock(action);
 
     private void OnFrameworkUpdate(IFramework framework) => storage.WithLock(UpdateCore);
